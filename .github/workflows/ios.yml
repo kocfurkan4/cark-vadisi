@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        os: [macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - name: En yeni Xcode'u seç (Godot 4.8 iOS 26 SDK ister)
