@@ -19,9 +19,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel]
+        os: [macos-15-intel, macos-15]
     steps:
       - uses: actions/checkout@v4
+      - name: En yeni Xcode'u seç (Godot 4.8 iOS 26 SDK ister)
+        run: |
+          ls -d /Applications/Xcode*.app
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$X" ]; then echo "Xcode 26 bulunamadı"; exit 1; fi
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
       - name: Godot ve iOS şablonunu indir
         run: |
           mkdir -p ~/godot && cd ~/godot
@@ -43,6 +50,7 @@ jobs:
           ls -la build/ios
       - name: Xcode ile imzasız derle
         run: |
+          set -o pipefail
           cd build/ios
           PROJ="$(ls -d *.xcodeproj | head -1)"
           SCHEME="${PROJ%.xcodeproj}"
@@ -52,14 +60,18 @@ jobs:
             DEVELOPMENT_TEAM="" build | tail -40
           APP="$(find dd/Build/Products -name '*.app' -maxdepth 3 | head -1)"
           echo "App: $APP"
+          EXE="$APP/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
+          test -f "$EXE" || { echo "Çalıştırılabilir dosya yok: derleme başarısız"; exit 1; }
+          ls -la "$EXE"
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry ../../CarkVadisi.ipa Payload
           ls -la ../../CarkVadisi.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: CarkVadisi-ipa
+          name: CarkVadisi-ipa-${{ matrix.os }}
           path: CarkVadisi.ipa
       - name: Sürüm sayfasına ekle
+        if: matrix.os == 'macos-15-intel'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ipa-${{ github.run_number }}
