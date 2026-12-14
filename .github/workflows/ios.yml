@@ -1,0 +1,66 @@
+name: iOS IPA (imzasız)
+
+# Mac olmadan iPhone uygulaması: GitHub'ın macOS sunucusunda Xcode ile derler,
+# imzasız CarkVadisi.ipa üretir. Sideloadly/AltStore ile kendi Apple kimliğinle imzalayıp yüklersin.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GODOT: "4.8"
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot ve iOS şablonunu indir
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_macos.universal.zip || true
+          if ! unzip -q g.zip 2>/dev/null; then
+            curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_macos.arm64.zip
+            unzip -q g.zip
+          fi
+          ls
+          curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_export_templates.tpz
+          unzip -q t.tpz 'templates/ios.zip' 'templates/version.txt' && rm t.tpz
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT}.stable"
+          mkdir -p "$T" && cp templates/* "$T/"
+      - name: Xcode projesini üret
+        run: |
+          G="$(find ~/godot -path '*Contents/MacOS/Godot' | head -1)"
+          echo "Godot: $G"
+          "$G" --headless --path . --import || true
+          mkdir -p build/ios
+          "$G" --headless --path . --export-release "iOS" build/ios/CarkVadisi.ipa
+          ls -la build/ios
+      - name: Xcode ile imzasız derle
+        run: |
+          cd build/ios
+          PROJ="$(ls -d *.xcodeproj | head -1)"
+          SCHEME="${PROJ%.xcodeproj}"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" build | tail -40
+          APP="$(find dd/Build/Products -name '*.app' -maxdepth 3 | head -1)"
+          echo "App: $APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry ../../CarkVadisi.ipa Payload
+          ls -la ../../CarkVadisi.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarkVadisi-ipa
+          path: CarkVadisi.ipa
+      - name: Sürüm sayfasına ekle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ipa-${{ github.run_number }}
+          name: iOS IPA ${{ github.run_number }}
+          body: "İmzasız IPA. Sideloadly ile kendi Apple kimliğinle yükle (ücretsiz hesapta 7 günde bir yenile)."
+          files: CarkVadisi.ipa
