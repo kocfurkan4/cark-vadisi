@@ -2,12 +2,13 @@
 
 Dikey ekranlı, dokunmatik bir fabrika kurma oyunu. Kaynak kazıyorsun, bant çekiyorsun, makineleri birbirine bağlıyorsun ve siparişleri Merkeze teslim ediyorsun. Godot 4.8 ile yapıldı.
 
-- 8 bina: Bant, Matkap, Ayırıcı, Tünel ve 2x2 Fırın, Atölye, Montaj, Fabrika
-- 19 ürün, 10 sipariş ve sonrasında sonsuz ek siparişler
-- 5 araştırma: Matkap/Bant/Makine hızı, sisi açan Keşif, çevrimdışı verimi artıran Gece Vardiyası
-- Binaların bedeli Merkez deposundan ödenir, silince geri gelir
-- Bant çizerken L şeklinde önizleme, binaları sürükleyip yerleştirme, geri al
-- Oyun kapalıyken de fabrika (daha düşük verimle) çalışır
+- 3B görünümlü bloklar, gölgeler, animasyonlu binalar ve Çark Kulesi
+- Çark parası: Kuleye teslim edilen her ürün para kazandırır, binalar parayla alınır
+- Yapı dükkânı: 8 bina (Bant, Matkap, Ayırıcı, Tünel, 2x2 Fırın, Atölye, Montaj, Fabrika)
+- 37 düğümlü teknoloji ağacı: binalar, tarifler, hız yükseltmeleri, Keşif, Gece Vardiyası
+- Şablonlar: bir bölgeyi kaydet, döndür, başka yere tek hamlede kur
+- Üretim istatistikleri, kodla üretilmiş müzik ve ses efektleri
+- 19 ürün, 9 sipariş ve sonsuz ek siparişler; oyun kapalıyken de üretim
 
 **Oyna:** https://kocfurkan4.github.io/cark-vadisi/
 

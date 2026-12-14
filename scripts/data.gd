@@ -1,61 +1,59 @@
 class_name Data
-## Oyunun sabit verileri: ürünler, binalar, tarifler, siparişler, araştırmalar.
+## Oyunun sabit verileri: ürünler, binalar, tarifler, teknoloji ağacı, siparişler.
 
 const TILE := 48
 const MAP_W := 80
 const MAP_H := 80
-const HUB := Vector2i(40, 40) # Merkez 3x3, ortası burası
-const SAVE_VERSION := 2
+const HUB := Vector2i(40, 40) # Çark Kulesi 3x3, ortası burası
+const SAVE_VERSION := 3
+const START_COINS := 150
 
-# shape: rock, bar, diamond, gear, coil, circle, square, star, bulb, lens, battery, eye, drone
+# v: Merkeze teslimde verdiği Çark (para)
 const ITEMS := {
-	"ore_iron": {"name": "Demir Cevheri", "color": "9fb4e0", "shape": "rock"},
-	"ore_copper": {"name": "Bakır Cevheri", "color": "ff8a3d", "shape": "rock"},
-	"coal": {"name": "Kömür", "color": "4a4458", "shape": "rock"},
-	"sand": {"name": "Kum", "color": "ffe08a", "shape": "rock"},
-	"iron": {"name": "Demir Külçe", "color": "dfe8ff", "shape": "bar"},
-	"copper": {"name": "Bakır Külçe", "color": "ff9f5a", "shape": "bar"},
-	"glass": {"name": "Cam", "color": "8ff4ff", "shape": "diamond"},
-	"gear": {"name": "Dişli", "color": "c3cff0", "shape": "gear"},
-	"wire": {"name": "Tel", "color": "ffbe3d", "shape": "coil"},
-	"steel": {"name": "Çelik", "color": "6f86c9", "shape": "bar"},
-	"lens": {"name": "Mercek", "color": "b8f7ff", "shape": "lens"},
-	"motor": {"name": "Motor", "color": "ff4d6d", "shape": "circle"},
-	"bulb": {"name": "Ampul", "color": "fff04d", "shape": "bulb"},
-	"battery": {"name": "Pil", "color": "7dff8a", "shape": "battery"},
-	"chip": {"name": "Devre", "color": "3ddc84", "shape": "square"},
-	"frame": {"name": "Kafes", "color": "8c7bff", "shape": "square"},
-	"sensor": {"name": "Sensör", "color": "4de1ff", "shape": "eye"},
-	"robot": {"name": "Robot", "color": "ff5cf0", "shape": "star"},
-	"drone": {"name": "Drone", "color": "ffd23f", "shape": "drone"},
+	"ore_iron": {"name": "Demir Cevheri", "color": "9fb4e0", "shape": "rock", "v": 1},
+	"ore_copper": {"name": "Bakır Cevheri", "color": "ff8a3d", "shape": "rock", "v": 1},
+	"coal": {"name": "Kömür", "color": "4a4458", "shape": "rock", "v": 1},
+	"sand": {"name": "Kum", "color": "ffe08a", "shape": "rock", "v": 1},
+	"iron": {"name": "Demir Külçe", "color": "dfe8ff", "shape": "bar", "v": 2},
+	"copper": {"name": "Bakır Külçe", "color": "ff9f5a", "shape": "bar", "v": 2},
+	"glass": {"name": "Cam", "color": "8ff4ff", "shape": "diamond", "v": 3},
+	"gear": {"name": "Dişli", "color": "c3cff0", "shape": "gear", "v": 5},
+	"wire": {"name": "Tel", "color": "ffbe3d", "shape": "coil", "v": 2},
+	"steel": {"name": "Çelik", "color": "6f86c9", "shape": "bar", "v": 8},
+	"lens": {"name": "Mercek", "color": "b8f7ff", "shape": "lens", "v": 8},
+	"motor": {"name": "Motor", "color": "ff4d6d", "shape": "circle", "v": 22},
+	"bulb": {"name": "Ampul", "color": "fff04d", "shape": "bulb", "v": 12},
+	"battery": {"name": "Pil", "color": "7dff8a", "shape": "battery", "v": 12},
+	"chip": {"name": "Devre", "color": "3ddc84", "shape": "square", "v": 30},
+	"frame": {"name": "Kafes", "color": "8c7bff", "shape": "square", "v": 25},
+	"sensor": {"name": "Sensör", "color": "4de1ff", "shape": "eye", "v": 60},
+	"robot": {"name": "Robot", "color": "ff5cf0", "shape": "star", "v": 150},
+	"drone": {"name": "Drone", "color": "ffd23f", "shape": "drone", "v": 320},
 }
 
 const RESOURCES := ["ore_iron", "ore_copper", "coal", "sand"]
 
-# size: kare boyu (1 ya da 2). cost: Merkez deposundan ödenir, kaldırınca geri verilir.
+# size: kare boyu. cost: Çark (para), kaldırınca geri verilir. h: 3B yükseklik (kare oranı)
 const BUILDINGS := {
-	"belt": {"name": "Bant", "size": 1, "cost": {}, "color": "4a3f80",
+	"belt": {"name": "Bant", "size": 1, "cost": 1, "color": "4a3f80", "h": 0.12,
 		"desc": "Sürükle: yol çizilir, bırakınca kurulur."},
-	"drill": {"name": "Matkap", "size": 1, "cost": {"iron": 2}, "color": "ffb627",
+	"drill": {"name": "Matkap", "size": 1, "cost": 10, "color": "ffb627", "h": 0.45,
 		"desc": "Kaynak karesine kur. Ok yönüne verir."},
-	"splitter": {"name": "Ayırıcı", "size": 1, "cost": {"iron": 3}, "color": "ff7eb6",
+	"splitter": {"name": "Ayırıcı", "size": 1, "cost": 8, "color": "ff7eb6", "h": 0.25,
 		"desc": "Gelen ürünü öne, sağa ve sola sırayla dağıtır."},
-	"tunnel": {"name": "Tünel", "size": 1, "cost": {"gear": 2}, "color": "8d6e63",
-		"desc": "Aynı yöne bakan iki tünel arası (6 kare) yer altından geçer. Suyu ve bantları aşar."},
-	"furnace": {"name": "Fırın", "size": 2, "cost": {"iron": 6}, "color": "ff5e5b",
+	"tunnel": {"name": "Tünel", "size": 1, "cost": 15, "color": "a1887f", "h": 0.4,
+		"desc": "Aynı yöne bakan iki tünel arası (6 kare) yer altından geçer."},
+	"furnace": {"name": "Fırın", "size": 2, "cost": 30, "color": "ff5e5b", "h": 0.7,
 		"desc": "Cevheri eritir: külçe ve cam."},
-	"workshop": {"name": "Atölye", "size": 2, "cost": {"iron": 10}, "color": "2ec4b6",
+	"workshop": {"name": "Atölye", "size": 2, "cost": 60, "color": "2ec4b6", "h": 0.6,
 		"desc": "Tek malzemeyi işler: dişli, tel, mercek, kafes."},
-	"assembler": {"name": "Montaj", "size": 2, "cost": {"gear": 10, "wire": 10}, "color": "b15eff",
+	"assembler": {"name": "Montaj", "size": 2, "cost": 150, "color": "b15eff", "h": 0.65,
 		"desc": "İki malzemeyi birleştirir."},
-	"factory": {"name": "Fabrika", "size": 2, "cost": {"steel": 15, "motor": 4}, "color": "ffcc33",
+	"factory": {"name": "Fabrika", "size": 2, "cost": 400, "color": "ffcc33", "h": 0.8,
 		"desc": "Üç-dört malzemeli ileri ürünler."},
 }
 
-const TOOL_ROWS := [
-	["pan", "belt", "splitter", "tunnel", "delete"],
-	["drill", "furnace", "workshop", "assembler", "factory"],
-]
+const SHOP_ORDER := ["belt", "drill", "splitter", "tunnel", "furnace", "workshop", "assembler", "factory"]
 
 # Tarif anahtarı = çıktı ürünü
 const RECIPES := {
@@ -76,63 +74,115 @@ const RECIPES := {
 	"drone": {"m": "factory", "in": {"motor": 1, "sensor": 1, "frame": 1, "battery": 2}, "n": 1, "t": 5.0},
 }
 
+# Teknoloji ağacı. pos: [sütun, satır]. cost: Merkez deposundaki ürünler.
+# give: "b:bina", "r:tarif", "u:yükseltme" (seviye +1)
+const TECH := {
+	"start": {"name": "Çark Kulesi", "icon": "b:drill", "pos": [3, 0], "parents": [], "cost": {}, "give": ["b:belt", "b:drill"]},
+	"furnace": {"name": "Fırın", "icon": "b:furnace", "pos": [3, 1], "parents": ["start"], "cost": {"ore_iron": 10}, "give": ["b:furnace", "r:iron"]},
+	"copper": {"name": "Bakır Eritme", "icon": "i:copper", "pos": [1, 2], "parents": ["furnace"], "cost": {"ore_copper": 10}, "give": ["r:copper"]},
+	"workshop": {"name": "Atölye", "icon": "b:workshop", "pos": [3, 2], "parents": ["furnace"], "cost": {"iron": 20}, "give": ["b:workshop", "r:gear"]},
+	"glass": {"name": "Cam", "icon": "i:glass", "pos": [5, 2], "parents": ["furnace"], "cost": {"sand": 20}, "give": ["r:glass"]},
+	"splitter": {"name": "Ayırıcı", "icon": "b:splitter", "pos": [0, 3], "parents": ["copper"], "cost": {"iron": 15}, "give": ["b:splitter"]},
+	"wire": {"name": "Tel", "icon": "i:wire", "pos": [2, 3], "parents": ["copper", "workshop"], "cost": {"copper": 20}, "give": ["r:wire"]},
+	"lens": {"name": "Mercek", "icon": "i:lens", "pos": [5, 3], "parents": ["glass", "workshop"], "cost": {"glass": 20}, "give": ["r:lens"]},
+	"belt1": {"name": "Hızlı Bant I", "icon": "b:belt", "pos": [6, 1], "parents": ["start"], "cost": {"iron": 25}, "give": ["u:belt"]},
+	"drill1": {"name": "Matkap Hızı I", "icon": "b:drill", "pos": [0, 1], "parents": ["start"], "cost": {"ore_iron": 30}, "give": ["u:drill"]},
+	"explore1": {"name": "Keşif I", "icon": "g:eye", "pos": [6, 2], "parents": ["belt1"], "cost": {"iron": 40, "ore_copper": 20}, "give": ["u:explore"]},
+	"tunnel": {"name": "Tünel", "icon": "b:tunnel", "pos": [0, 4], "parents": ["splitter"], "cost": {"gear": 15}, "give": ["b:tunnel"]},
+	"assembler": {"name": "Montaj", "icon": "b:assembler", "pos": [2, 4], "parents": ["wire"], "cost": {"gear": 30, "wire": 30}, "give": ["b:assembler", "r:motor"]},
+	"bulb": {"name": "Ampul", "icon": "i:bulb", "pos": [4, 4], "parents": ["assembler", "lens"], "cost": {"glass": 30, "wire": 30}, "give": ["r:bulb"]},
+	"machine1": {"name": "Makine Hızı I", "icon": "g:gear", "pos": [3, 4], "parents": ["workshop"], "cost": {"gear": 40}, "give": ["u:machine"]},
+	"night1": {"name": "Gece Vardiyası I", "icon": "g:moon", "pos": [6, 3], "parents": ["explore1"], "cost": {"wire": 40}, "give": ["u:night"]},
+	"steel": {"name": "Çelik", "icon": "i:steel", "pos": [1, 5], "parents": ["assembler"], "cost": {"iron": 60, "coal": 30}, "give": ["r:steel"]},
+	"battery": {"name": "Pil", "icon": "i:battery", "pos": [3, 5], "parents": ["assembler"], "cost": {"copper": 50, "coal": 40}, "give": ["r:battery"]},
+	"belt2": {"name": "Hızlı Bant II", "icon": "b:belt", "pos": [5, 5], "parents": ["bulb"], "cost": {"gear": 50, "bulb": 20}, "give": ["u:belt"]},
+	"explore2": {"name": "Keşif II", "icon": "g:eye", "pos": [6, 4], "parents": ["night1"], "cost": {"gear": 50, "glass": 40}, "give": ["u:explore"]},
+	"drill2": {"name": "Matkap Hızı II", "icon": "b:drill", "pos": [0, 5], "parents": ["tunnel"], "cost": {"gear": 40, "copper": 40}, "give": ["u:drill"]},
+	"chip": {"name": "Devre", "icon": "i:chip", "pos": [1, 6], "parents": ["steel"], "cost": {"steel": 30, "wire": 60}, "give": ["r:chip"]},
+	"frame": {"name": "Kafes", "icon": "i:frame", "pos": [2, 6], "parents": ["steel"], "cost": {"steel": 40}, "give": ["r:frame"]},
+	"machine2": {"name": "Makine Hızı II", "icon": "g:gear", "pos": [3, 6], "parents": ["machine1", "battery"], "cost": {"motor": 25}, "give": ["u:machine"]},
+	"night2": {"name": "Gece Vardiyası II", "icon": "g:moon", "pos": [6, 5], "parents": ["explore2"], "cost": {"motor": 20}, "give": ["u:night"]},
+	"factory": {"name": "Fabrika", "icon": "b:factory", "pos": [1, 7], "parents": ["chip", "frame"], "cost": {"chip": 20, "frame": 20, "motor": 15}, "give": ["b:factory", "r:robot"]},
+	"sensor": {"name": "Sensör", "icon": "i:sensor", "pos": [4, 7], "parents": ["chip", "bulb"], "cost": {"lens": 30, "chip": 20}, "give": ["r:sensor"]},
+	"explore3": {"name": "Keşif III", "icon": "g:eye", "pos": [6, 6], "parents": ["explore2"], "cost": {"motor": 30, "steel": 40}, "give": ["u:explore"]},
+	"belt3": {"name": "Hızlı Bant III", "icon": "b:belt", "pos": [5, 7], "parents": ["belt2", "sensor"], "cost": {"chip": 30, "steel": 50}, "give": ["u:belt"]},
+	"drill3": {"name": "Matkap Hızı III", "icon": "b:drill", "pos": [0, 7], "parents": ["drill2"], "cost": {"motor": 30, "chip": 15}, "give": ["u:drill"]},
+	"drone": {"name": "Drone", "icon": "i:drone", "pos": [3, 8], "parents": ["factory", "sensor"], "cost": {"robot": 10, "sensor": 20, "battery": 30}, "give": ["r:drone"]},
+	"machine3": {"name": "Makine Hızı III", "icon": "g:gear", "pos": [2, 8], "parents": ["factory"], "cost": {"robot": 15}, "give": ["u:machine"]},
+	"night3": {"name": "Gece Vardiyası III", "icon": "g:moon", "pos": [6, 7], "parents": ["night2"], "cost": {"robot": 10}, "give": ["u:night"]},
+	"explore4": {"name": "Keşif IV", "icon": "g:eye", "pos": [6, 8], "parents": ["explore3"], "cost": {"robot": 10, "battery": 40}, "give": ["u:explore"]},
+	"drill4": {"name": "Matkap Hızı IV", "icon": "b:drill", "pos": [0, 8], "parents": ["drill3"], "cost": {"robot": 10}, "give": ["u:drill"]},
+	"belt4": {"name": "Hızlı Bant IV", "icon": "b:belt", "pos": [5, 9], "parents": ["belt3", "drone"], "cost": {"drone": 5}, "give": ["u:belt"]},
+	"machine4": {"name": "Makine Hızı IV", "icon": "g:gear", "pos": [2, 9], "parents": ["machine3", "drone"], "cost": {"drone": 5}, "give": ["u:machine"]},
+}
+
+const UPGRADES := ["drill", "belt", "machine", "explore", "night"]
+
+# Siparişler: yol gösterir, Çark ödülü verir
 const GOALS := [
-	{"need": {"ore_iron": 15}, "unlock": ["furnace", "r:iron"], "reward": {"iron": 20},
-		"text": "Mavi taşlar demir cevheri. Matkabı üstüne kur (oku Merkeze baksın), sonra Bant çekip Merkeze bağla."},
-	{"need": {"iron": 25}, "unlock": ["workshop", "splitter", "r:gear", "r:copper"], "reward": {"iron": 30},
-		"text": "Matkap > Fırın > Merkez. Fırın 2x2 büyük bir bina: ürünü her yandan alır, ok yönüne verir."},
-	{"need": {"gear": 20, "copper": 20}, "unlock": ["tunnel", "r:wire"], "reward": {"gear": 10, "iron": 20},
-		"text": "Atölye 2 demir külçeden dişli yapar. Turuncu taşlar bakır: fırında eritilir."},
-	{"need": {"wire": 40, "gear": 30}, "unlock": ["assembler", "r:motor", "r:glass"], "reward": {"iron": 40, "gear": 20, "wire": 20},
-		"text": "Atölyeye bakır külçe ver, 2 tel çıksın. Tarif değiştirmek için binaya dokun."},
-	{"need": {"motor": 15, "glass": 30}, "unlock": ["r:bulb", "r:steel", "r:lens"], "reward": {"gear": 30, "wire": 30},
-		"text": "Montaj: 2 dişli + 2 tel = Motor. Sarı kum fırında cama döner."},
-	{"need": {"bulb": 20, "steel": 30}, "unlock": ["factory", "r:chip", "r:frame"], "reward": {"steel": 20, "motor": 5},
-		"text": "Çelik için Montaja demir külçe ve kömür (koyu taşlar) getir. Uzak kaynaklar için Araştırma > Keşif."},
-	{"need": {"chip": 20, "frame": 20, "lens": 20}, "unlock": ["r:robot", "r:battery"], "reward": {"steel": 30},
-		"text": "Devre: 3 tel + 1 çelik. Kafes: Atölyede 2 çelik. Mercek: Atölyede 2 cam."},
-	{"need": {"robot": 10, "battery": 30}, "unlock": ["r:sensor"], "reward": {"motor": 10, "chip": 10},
-		"text": "Fabrika: Motor + Devre + Kafes = Robot. Pil: bakır külçe + 2 kömür."},
-	{"need": {"sensor": 20, "robot": 15}, "unlock": ["r:drone"], "reward": {"frame": 10},
-		"text": "Sensör: Mercek + Devre (Montaj)."},
-	{"need": {"drone": 10}, "unlock": [], "reward": {},
+	{"need": {"ore_iron": 15}, "reward": 60,
+		"text": "Mavi taşlar demir cevheri. Matkabı üstüne kur (oku Kuleye baksın), sonra Bant çekip Çark Kulesine bağla."},
+	{"need": {"iron": 20}, "reward": 100,
+		"text": "Teknoloji ağacından (şişe düğmesi) Fırını aç. Matkap > Fırın > Kule. Fırın 2x2: ürünü her yandan alır, ok yönüne verir."},
+	{"need": {"gear": 20, "copper": 20}, "reward": 200,
+		"text": "Ağaçtan Atölye ve Bakır Eritme'yi aç. Atölye 2 demir külçeden dişli yapar."},
+	{"need": {"wire": 40, "glass": 20}, "reward": 300,
+		"text": "Tel: Atölyeye bakır külçe ver. Cam: Fırına kum ver. Tarifi değiştirmek için binaya dokun."},
+	{"need": {"motor": 15, "lens": 20}, "reward": 600,
+		"text": "Montajı aç: 2 dişli + 2 tel = Motor. Mercek: Atölyede 2 cam."},
+	{"need": {"steel": 30, "bulb": 20}, "reward": 900,
+		"text": "Çelik: Montaja demir külçe ve kömür (koyu taşlar) getir."},
+	{"need": {"chip": 20, "frame": 20, "battery": 20}, "reward": 1500,
+		"text": "Devre, Kafes ve Pil. Sık kullandığın düzeni Şablon olarak kaydedip kopyalayabilirsin."},
+	{"need": {"robot": 10, "sensor": 15}, "reward": 3000,
+		"text": "Fabrika: Motor + Devre + Kafes = Robot."},
+	{"need": {"drone": 10}, "reward": 6000,
 		"text": "Büyük final: Motor + Sensör + Kafes + 2 Pil = Drone!"},
 ]
-
-const RESEARCH_ORDER := ["drill", "belt", "machine", "explore", "night"]
-const RESEARCH := {
-	"drill": {"name": "Matkap Hızı", "desc": "Matkaplar %30 daha hızlı kazar.",
-		"costs": [{"ore_iron": 30}, {"iron": 40}, {"gear": 40, "copper": 40}, {"motor": 20}, {"chip": 20}, {"robot": 10}]},
-	"belt": {"name": "Bant Hızı", "desc": "Bantlar daha hızlı akar.",
-		"costs": [{"iron": 25}, {"gear": 30}, {"wire": 60}, {"steel": 40}, {"bulb": 40}, {"robot": 10}]},
-	"machine": {"name": "Makine Hızı", "desc": "Tüm üretim binaları %25 daha hızlı.",
-		"costs": [{"iron": 40}, {"gear": 40, "wire": 40}, {"motor": 25}, {"bulb": 30, "steel": 30}, {"frame": 25}, {"drone": 5}]},
-	"explore": {"name": "Keşif", "desc": "Sis açılır, haritanın daha büyük kısmı kullanılır.",
-		"costs": [{"ore_iron": 40}, {"iron": 60, "copper": 30}, {"gear": 50, "glass": 40}, {"motor": 30, "steel": 40}]},
-	"night": {"name": "Gece Vardiyası", "desc": "Oyun kapalıyken fabrika daha verimli çalışır.",
-		"costs": [{"iron": 50}, {"wire": 60}, {"motor": 20}, {"chip": 25}, {"robot": 10}]},
-}
 
 
 static func item_name(id: String) -> String:
 	return ITEMS[id]["name"] if ITEMS.has(id) else id
 
 
+static func item_value(id: String) -> int:
+	return ITEMS[id]["v"] if ITEMS.has(id) else 0
+
+
 static func size_of(t: String) -> int:
 	return BUILDINGS[t]["size"] if BUILDINGS.has(t) else 1
+
+
+static func height_of(t: String) -> float:
+	return BUILDINGS[t]["h"] if BUILDINGS.has(t) else 0.3
 
 
 static func goal(idx: int) -> Dictionary:
 	if idx < GOALS.size():
 		return GOALS[idx]
 	var k := idx - GOALS.size() + 1
-	return {"need": {"drone": 10 + 5 * k, "robot": 10 + 5 * k}, "unlock": [], "reward": {"motor": 10 * k},
-		"text": "Ek sipariş %d. Fabrikanı büyüt, hızı araştır!" % k}
+	return {"need": {"drone": 10 + 5 * k, "robot": 10 + 5 * k}, "reward": 5000 + 2000 * k,
+		"text": "Ek sipariş %d. Fabrikanı büyüt!" % k}
 
 
 static func reveal_radius(lv: int) -> float:
-	return 13.5 + 7.0 * lv
+	return 13.5 + 6.0 * lv
 
 
 static func offline_eff(lv: int) -> float:
-	return 0.3 + 0.12 * lv
+	return 0.3 + 0.15 * lv
+
+
+static func tech_desc(id: String) -> String:
+	var parts := []
+	for g in TECH[id]["give"]:
+		var k: String = g.substr(2)
+		match g.substr(0, 2):
+			"b:":
+				parts.append("Bina: " + BUILDINGS[k]["name"])
+			"r:":
+				parts.append("Tarif: " + item_name(k))
+			"u:":
+				parts.append({"drill": "Matkaplar %30 hızlı", "belt": "Bantlar daha hızlı", "machine": "Makineler %25 hızlı",
+					"explore": "Sis açılır, harita büyür", "night": "Çevrimdışı verim +%15"}[k])
+	return ", ".join(parts)

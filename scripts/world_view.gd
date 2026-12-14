@@ -14,11 +14,17 @@ var ground: ImageTexture
 var ghost: Array = [] # [kare, tip, yön, geçerli mi, cin]
 var del_preview := {} # silinecek kareler
 var fog_tex: ImageTexture
+var sel_rect := Rect2i() # şablon seçimi
+var ghost_layer: Node2D
 var _fog_lv := -1
 
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	ghost_layer = GhostLayer.new()
+	ghost_layer.view = self
+	ghost_layer.modulate = Color(1, 1, 1, 0.7)
+	add_child(ghost_layer)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var t0 := Time.get_ticks_msec()
 	build_ground()
@@ -103,72 +109,53 @@ func _draw() -> void:
 
 	draw_rect(Rect2(-T * 40, -T * 40, Data.MAP_W * T + T * 80, Data.MAP_H * T + T * 80), Color("1b1433"))
 	draw_texture_rect(ground, Rect2(0, 0, Data.MAP_W * T, Data.MAP_H * T), false)
-
-	# kaynaklar ve süsler
-	for y in range(y0, y1 + 1):
-		for x in range(x0, x1 + 1):
-			var p := Vector2i(x, y)
-			if sim.occ.has(p):
-				continue
-			var o := Vector2(x * T, y * T)
-			var res: String = sim.resources.get(p, "")
-			var hsh := absi((x * 73856093) ^ (y * 19349663))
-			if res != "":
-				var off := Vector2(float(hsh % 9) - 4.0, float((hsh >> 4) % 9) - 4.0)
-				draw_circle(o + Vector2(T, T) * 0.5, T * 0.44, Color(0, 0, 0, 0.12))
-				Art.draw_item(self, o + Vector2(T * 0.38, T * 0.4) + off * 0.6, res, T * 0.46)
-				Art.draw_item(self, o + Vector2(T * 0.7, T * 0.7) - off * 0.5, res, T * 0.3)
-			elif sim.decor.has(p):
-				Art.draw_decor(self, o, T, sim.decor[p], hsh)
-
-	_draw_hub()
+	# hafif ızgara
+	var gcol := Color(0, 0.1, 0, 0.07)
+	for x in range(x0, x1 + 2):
+		draw_line(Vector2(x * T, y0 * T), Vector2(x * T, (y1 + 1) * T), gcol, 1.5)
+	for y in range(y0, y1 + 2):
+		draw_line(Vector2(x0 * T, y * T), Vector2((x1 + 1) * T, y * T), gcol, 1.5)
 
 	var bs := sim.belt_speed()
-	# bantlar
+	var BH := T * 0.12
+	# 1) bantlar (yassı)
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			var p := Vector2i(x, y)
 			if sim.s.has(p) and sim.s[p]["t"] == "belt":
 				var b: Dictionary = sim.s[p]
 				Art.draw_belt(self, (Vector2(p) + Vector2(0.5, 0.5)) * T, T, b["r"], b["cin"], t, bs)
-	# bant üstü ürünler
+	# 2) bant üstü ürünler
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			var p := Vector2i(x, y)
 			if sim.s.has(p) and sim.s[p]["t"] == "belt" and sim.s[p]["it"] != "":
 				var b: Dictionary = sim.s[p]
-				var c := Art.belt_point((Vector2(p) + Vector2(0.5, 0.5)) * T, T, b["r"], b["cin"], b["p"])
-				draw_circle(c + Vector2(2, 3), T * 0.22, Color(0, 0, 0, 0.25))
-				Art.draw_item(self, c, b["it"], T * 0.5)
-	# diğer binalar (2x2'ler kenarda da çizilsin diye bir kare taşarak)
-	for y in range(y0 - 1, y1 + 1):
-		for x in range(x0 - 1, x1 + 1):
+				var c := Art.belt_point((Vector2(p) + Vector2(0.5, 0.5)) * T - Vector2(0, BH), T, b["r"], b["cin"], b["p"])
+				Art.draw_item3d(self, c, b["it"], T * 0.5, T * 0.08)
+	# 3) yüksek şeyler, satır satır (aşağıdakiler yukarıdakilerin önüne çizilir)
+	for y in range(y0 - 1, y1 + 3):
+		for x in range(x0 - 1, x1 + 2):
 			var p := Vector2i(x, y)
-			if not sim.s.has(p):
+			if not sim.in_bounds(p):
 				continue
-			var b: Dictionary = sim.s[p]
-			if b["t"] == "belt":
-				continue
-			var n := Data.size_of(b["t"])
-			var c := (Vector2(p) + Vector2(n, n) * 0.5) * T
-			var o := {"rec": b["rec"]}
-			match b["t"]:
-				"drill":
-					o["active"] = sim.resources.has(p) and b["out"].is_empty()
-					if sim.resources.has(p):
-						o["res"] = Color(Data.ITEMS[sim.resources[p]]["color"])
-				"splitter", "tunnel":
-					pass
-				_:
-					o["active"] = b["c"]
-					if b["c"] and b["rec"] != "":
-						o["prog"] = 1.0 - b["tm"] / Data.RECIPES[b["rec"]]["t"]
-			Art.draw_building(self, c, b["t"], b["r"], T, t, o)
-			if b["t"] == "splitter" and b["it"] != "":
-				Art.draw_item(self, c, b["it"], T * 0.42)
-			if b["t"] == "tunnel" and b["pt"] != null:
-				var e: Vector2 = (Vector2(b["pt"]) + Vector2(0.5, 0.5)) * T
-				draw_dashed_line(c, e, Color(0.1, 0.05, 0.2, 0.45), 4.0, 10.0)
+			if not sim.occ.has(p):
+				var o := Vector2(x * T, y * T)
+				var hsh := absi((x * 73856093) ^ (y * 19349663))
+				var res: String = sim.resources.get(p, "")
+				if res != "":
+					var off := Vector2(float(hsh % 9) - 4.0, float((hsh >> 4) % 9) - 4.0)
+					Art.draw_item3d(self, o + Vector2(T * 0.36, T * 0.42) + off * 0.6, res, T * 0.48, T * 0.12)
+					Art.draw_item3d(self, o + Vector2(T * 0.7, T * 0.72) - off * 0.5, res, T * 0.32, T * 0.08)
+				elif sim.decor.has(p):
+					Art.draw_decor(self, o, T, sim.decor[p], hsh)
+			# bu satırda biten binalar
+			for n in [1, 2]:
+				var a := p - Vector2i(0, n - 1)
+				if sim.s.has(a) and Data.size_of(sim.s[a]["t"]) == n and sim.s[a]["t"] != "belt":
+					_draw_building_at(a, sim.s[a])
+		if y == Data.HUB.y + 1:
+			_draw_hub()
 
 	_draw_fog(x0, y0, x1, y1)
 
@@ -184,18 +171,36 @@ func _draw() -> void:
 	for p in del_preview:
 		draw_rect(Rect2(Vector2(p) * T, Vector2(T, T)), Color(1, 0.2, 0.3, 0.45))
 		draw_rect(Rect2(Vector2(p) * T, Vector2(T, T)), Color("ff4d6d"), false, 3.0)
+	if sel_rect.size != Vector2i.ZERO:
+		var rr := Rect2(Vector2(sel_rect.position) * T, Vector2(sel_rect.size) * T)
+		draw_rect(rr, Color(0.3, 0.88, 1.0, 0.18))
+		draw_rect(rr, Color("4de1ff"), false, 4.0)
+	ghost_layer.queue_redraw()
 
-	for g in ghost:
-		var p: Vector2i = g[0]
-		var tp: String = g[1]
-		var n := Data.size_of(tp)
-		var rc := Rect2(Vector2(p) * T, Vector2(T, T) * n)
-		if tp == "belt":
-			Art.draw_belt(self, rc.get_center(), T, g[2], g[4], t, bs, 0.8)
-		else:
-			Art.draw_building(self, rc.get_center(), tp, g[2], T, t, {})
-		draw_rect(rc, Color(0.3, 1, 0.5, 0.22) if g[3] else Color(1, 0.2, 0.3, 0.35))
-		draw_rect(rc, Color("7dff8a") if g[3] else Color("ff4d6d"), false, 3.0)
+
+func _draw_building_at(a: Vector2i, b: Dictionary) -> void:
+	var T := Data.TILE
+	var n := Data.size_of(b["t"])
+	var c := (Vector2(a) + Vector2(n, n) * 0.5) * T
+	var o := {"rec": b["rec"]}
+	match b["t"]:
+		"drill":
+			o["active"] = sim.resources.has(a) and b["out"].is_empty()
+			if sim.resources.has(a):
+				o["res"] = Color(Data.ITEMS[sim.resources[a]]["color"])
+		"splitter":
+			if b["it"] != "":
+				o["item"] = b["it"]
+		"tunnel":
+			pass
+		_:
+			o["active"] = b["c"]
+			if b["c"] and b["rec"] != "":
+				o["prog"] = 1.0 - b["tm"] / Data.RECIPES[b["rec"]]["t"]
+	Art.draw_building(self, c, b["t"], b["r"], T, t, o)
+	if b["t"] == "tunnel" and b["pt"] != null:
+		var e: Vector2 = (Vector2(b["pt"]) + Vector2(0.5, 0.5)) * T
+		draw_dashed_line(c, e, Color(0.1, 0.05, 0.2, 0.45), 4.0, 10.0)
 
 
 func _draw_fog(_x0: int, _y0: int, _x1: int, _y1: int) -> void:
@@ -218,19 +223,25 @@ func _draw_hub() -> void:
 	var o := Vector2(Data.HUB - Vector2i(1, 1)) * T
 	var sz := T * 3.0
 	var g := hub_pulse * 6.0
-	var body := Rect2(o + Vector2(6, T * 0.8) - Vector2(g, g), Vector2(sz - 12, sz - T * 0.8 - 4) + Vector2(g, g) * 2)
-	Art.box(self, body, Color("ff5e9c"), 4.0)
-	var roof := PackedVector2Array([o + Vector2(-4, T * 0.95), o + Vector2(sz * 0.5, -T * 0.2), o + Vector2(sz + 4, T * 0.95)])
-	Art.poly(self, roof, Color("ffcc33"), 4.0)
-	Art.box(self, Rect2(o + Vector2(sz * 0.36, sz * 0.6), Vector2(sz * 0.28, sz * 0.38)), Color("2b2350"), 3.0, false)
-	for i in 2:
-		Art.box(self, Rect2(o + Vector2(sz * (0.13 + i * 0.6), sz * 0.45), Vector2(sz * 0.14, sz * 0.14)), Color("8ff4ff"), 3.0, false)
-	var sc := o + Vector2(sz * 0.5, T * 0.5)
-	Art.poly(self, Art.ring(sc, 6, T * 0.36, T * 0.17, t * 0.8), Color("fff3d6"), 3.0)
-	var fp := o + Vector2(sz * 0.5, -T * 0.2)
-	draw_line(fp, fp + Vector2(0, -T * 0.7), Art.INK, 3.0)
-	var wv := sin(t * 5.0) * 4.0
-	draw_colored_polygon(PackedVector2Array([fp + Vector2(0, -T * 0.7), fp + Vector2(T * 0.55, -T * 0.58 + wv),
-		fp + Vector2(0, -T * 0.44)]), Color("7dff8a"))
-	draw_string_outline(font, o + Vector2(0, sz + 24), "MERKEZ", HORIZONTAL_ALIGNMENT_CENTER, sz, 22, 6, Art.INK)
-	draw_string(font, o + Vector2(0, sz + 24), "MERKEZ", HORIZONTAL_ALIGNMENT_CENTER, sz, 22, Art.CREAM)
+	# taban
+	var base := Art.block(self, Rect2(o + Vector2(4, 4) - Vector2(g, g), Vector2(sz - 8, sz - 8) + Vector2(g, g) * 2), T * 0.35, Color("ff5e9c"), 4.0)
+	for q in [Vector2(0.12, 0.12), Vector2(0.88, 0.12), Vector2(0.12, 0.88), Vector2(0.88, 0.88)]:
+		var fp: Vector2 = base.position + base.size * q
+		draw_line(fp, fp - Vector2(0, T * 0.55), Art.INK, 3.0)
+		var wv := sin(t * 5.0 + q.x * 3.0) * 3.0
+		draw_colored_polygon(PackedVector2Array([fp - Vector2(0, T * 0.55), fp + Vector2(T * 0.36, -T * 0.46 + wv), fp - Vector2(0, T * 0.36)]),
+			Color("7dff8a") if q.y < 0.5 else Color("ffcc33"))
+	# kule
+	var tw := Rect2(base.get_center() - Vector2(sz * 0.3, sz * 0.25), Vector2(sz * 0.6, sz * 0.5))
+	var top := Art.block(self, tw, T * 0.55, Color("fff3d6"), 4.0, Color("d9c7a8"), false)
+	# pencereler ön yüzde
+	for i in 3:
+		Art.box(self, Rect2(Vector2(tw.position.x + tw.size.x * (0.14 + i * 0.28), tw.end.y - T * 0.42), Vector2(tw.size.x * 0.16, T * 0.26)), Color("8ff4ff"), 3.0, false)
+	# dev çark
+	var gc := top.get_center() - Vector2(0, T * 0.15)
+	draw_circle(gc + Vector2(6, 8), T * 0.78, Art.SHADOW)
+	Art.poly(self, Art.gear_pts(gc, 10, T * 0.78, t * 0.5), Color("ffcc33"), 4.0)
+	Art.disc(self, gc, T * 0.34, Color("ff5e9c"), 4.0)
+	Art.poly(self, Art.ring(gc, 5, T * 0.22, T * 0.1, -PI / 2), Color("fff3d6"), 2.0)
+	draw_string_outline(font, o + Vector2(0, sz + 26), "ÇARK KULESİ", HORIZONTAL_ALIGNMENT_CENTER, sz, 20, 6, Art.INK)
+	draw_string(font, o + Vector2(0, sz + 26), "ÇARK KULESİ", HORIZONTAL_ALIGNMENT_CENTER, sz, 20, Art.CREAM)

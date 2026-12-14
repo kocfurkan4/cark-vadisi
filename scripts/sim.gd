@@ -9,7 +9,6 @@ const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 const MACHINES := ["furnace", "workshop", "assembler", "factory"]
 const OUT_CAP := 4
 const TUNNEL_RANGE := 6
-const START_GIFT := {"iron": 30}
 
 # arazi: 0 çimen, 1 su, 2 toprak (kaynak çevresi)
 var terrain := PackedByteArray()
@@ -24,6 +23,10 @@ var inventory := {}
 var unlocked := {}
 var research := {}
 var delivered := 0
+var coins := 0
+var coins_total := 0
+var tech := {} # açılmış düğümler
+var templates := [] # kayıtlı şablonlar
 var rates := {} # ürün -> teslim/sn (çevrimdışı hesap için)
 var _rate_acc := {}
 var _rate_t := 0.0
@@ -39,12 +42,16 @@ func reset_progress() -> void:
 	occ.clear()
 	goal_index = 0
 	goal_progress = {}
-	inventory = START_GIFT.duplicate()
-	unlocked = {"belt": true, "drill": true}
+	inventory = {}
+	unlocked = {}
 	research = {}
-	for k in Data.RESEARCH_ORDER:
+	for k in Data.UPGRADES:
 		research[k] = 0
+	tech = {}
 	delivered = 0
+	coins = Data.START_COINS
+	coins_total = 0
+	_apply_tech("start")
 	rates = {}
 	_rate_acc = {}
 	_rate_t = 0.0
@@ -179,6 +186,10 @@ func building_at(p: Vector2i) -> Dictionary:
 	return s[a] if a != null else {}
 
 
+func building_cost(t: String) -> int:
+	return Data.BUILDINGS[t]["cost"]
+
+
 func can_afford(cost: Dictionary) -> bool:
 	for k in cost:
 		if inventory.get(k, 0) < cost[k]:
@@ -195,7 +206,7 @@ func cost_text(cost: Dictionary) -> String:
 
 func can_place(t: String, a: Vector2i, check_cost := true) -> String:
 	if not unlocked.get(t, false):
-		return "Henüz kilitli"
+		return "Kilitli: Teknoloji ağacından aç"
 	for p in cells_of(a, t):
 		if not in_bounds(p):
 			return "Harita dışı"
@@ -209,8 +220,8 @@ func can_place(t: String, a: Vector2i, check_cost := true) -> String:
 			return "Burası dolu"
 	if t == "drill" and not resources.has(a):
 		return "Matkap yalnızca kaynak karesine kurulur"
-	if check_cost and not can_afford(Data.BUILDINGS[t]["cost"]):
-		return "Yetersiz: " + cost_text(Data.BUILDINGS[t]["cost"])
+	if check_cost and coins < building_cost(t):
+		return "Yetersiz Çark: %d gerekli" % building_cost(t)
 	return ""
 
 
@@ -218,10 +229,8 @@ func place(t: String, a: Vector2i, rot: int, check_cost := true) -> String:
 	var err := can_place(t, a, check_cost)
 	if err != "":
 		return err
-	var cost: Dictionary = Data.BUILDINGS[t]["cost"]
 	if check_cost:
-		for k in cost:
-			inventory[k] -= cost[k]
+		coins -= building_cost(t)
 	s[a] = {"t": t, "r": rot % 4, "rec": "", "it": "", "p": 0.0, "tm": 0.0, "c": false,
 		"in": {}, "out": [], "oi": 0, "cin": rot % 4, "tq": [], "pt": null}
 	for p in cells_of(a, t):
@@ -239,9 +248,7 @@ func remove_at(p: Vector2i) -> Dictionary:
 	for c in cells_of(a, b["t"]):
 		occ.erase(c)
 	s.erase(a)
-	var cost: Dictionary = Data.BUILDINGS[b["t"]]["cost"]
-	for k in cost:
-		inventory[k] = inventory.get(k, 0) + cost[k]
+	coins += building_cost(b["t"])
 	update_topology()
 	return {"a": a, "t": b["t"], "r": b["r"], "rec": b["rec"]}
 
@@ -500,6 +507,8 @@ func push(target: Vector2i, item: String, dir: int) -> bool:
 
 func deliver(item: String, track := true) -> void:
 	delivered += 1
+	coins += Data.item_value(item)
+	coins_total += Data.item_value(item)
 	inventory[item] = inventory.get(item, 0) + 1
 	if track:
 		_rate_acc[item] = _rate_acc.get(item, 0) + 1
@@ -508,10 +517,7 @@ func deliver(item: String, track := true) -> void:
 	if need.has(item) and goal_progress.get(item, 0) < need[item]:
 		goal_progress[item] = goal_progress.get(item, 0) + 1
 		if goal_done():
-			for u in g["unlock"]:
-				unlocked[u] = true
-			for k in g.get("reward", {}):
-				inventory[k] = inventory.get(k, 0) + g["reward"][k]
+			coins += int(g.get("reward", 0))
 			goal_index += 1
 			goal_progress = {}
 			goal_completed.emit(goal_index - 1, g)
@@ -551,27 +557,99 @@ func apply_offline(seconds: float) -> Dictionary:
 	return gained
 
 
-# ================= Araştırma =================
+# ================= Teknoloji ağacı =================
 
-func research_cost(k: String) -> Dictionary:
-	var costs: Array = Data.RESEARCH[k]["costs"]
-	var lv: int = research[k]
-	return costs[lv] if lv < costs.size() else {}
+func _apply_tech(id: String) -> void:
+	tech[id] = true
+	for g in Data.TECH[id]["give"]:
+		var k: String = g.substr(2)
+		match g.substr(0, 2):
+			"b:":
+				unlocked[k] = true
+			"r:":
+				unlocked["r:" + k] = true
+			"u:":
+				research[k] = research.get(k, 0) + 1
 
 
-func can_research(k: String) -> bool:
-	var c := research_cost(k)
-	return not c.is_empty() and can_afford(c)
+func tech_state(id: String) -> String:
+	if tech.has(id):
+		return "done"
+	for p in Data.TECH[id]["parents"]:
+		if not tech.has(p):
+			return "locked"
+	return "open"
 
 
-func do_research(k: String) -> bool:
-	if not can_research(k):
+func can_unlock(id: String) -> bool:
+	return tech_state(id) == "open" and can_afford(Data.TECH[id]["cost"])
+
+
+func unlock_tech(id: String) -> bool:
+	if not can_unlock(id):
 		return false
-	var c := research_cost(k)
+	var c: Dictionary = Data.TECH[id]["cost"]
 	for i in c:
 		inventory[i] -= c[i]
-	research[k] += 1
+	_apply_tech(id)
 	return true
+
+
+# ================= Şablonlar =================
+
+## Dikdörtgen bölgedeki binaları şablon olarak döndürür (çapa bölgenin içindeyse).
+func capture(r: Rect2i) -> Dictionary:
+	var cells := []
+	var cost := 0
+	for a in s:
+		if r.has_point(a):
+			var b: Dictionary = s[a]
+			cells.append([a.x - r.position.x, a.y - r.position.y, b["t"], b["r"], b["rec"]])
+			cost += building_cost(b["t"])
+	return {"name": "", "w": r.size.x, "h": r.size.y, "cells": cells, "cost": cost}
+
+
+## Şablonu 90 derece saat yönünde döndürür.
+static func rotate_template(tp: Dictionary) -> Dictionary:
+	var out := tp.duplicate(true)
+	var h: int = tp["h"]
+	out["w"] = tp["h"]
+	out["h"] = tp["w"]
+	out["cells"] = []
+	for c in tp["cells"]:
+		var n := Data.size_of(c[2])
+		# (x,y) -> (h - 1 - y - (n-1), x)
+		out["cells"].append([h - y_of(c) - n, c[0], c[2], (int(c[3]) + 1) % 4, c[4]])
+	return out
+
+
+static func y_of(c: Array) -> int:
+	return int(c[1])
+
+
+## Her hücre için [çapa, tip, yön, geçerli mi]
+func template_preview(tp: Dictionary, at: Vector2i) -> Array:
+	var out := []
+	var budget := coins
+	for c in tp["cells"]:
+		var a := at + Vector2i(int(c[0]), int(c[1]))
+		var t: String = c[2]
+		var ok := can_place(t, a, false) == "" and budget >= building_cost(t)
+		if ok:
+			budget -= building_cost(t)
+		out.append([a, t, int(c[3]), ok])
+	return out
+
+
+func place_template(tp: Dictionary, at: Vector2i) -> Array:
+	var placed := []
+	for c in tp["cells"]:
+		var a := at + Vector2i(int(c[0]), int(c[1]))
+		if place(c[2], a, int(c[3])) == "":
+			if c[4] != "" and unlocked.get("r:" + str(c[4]), false):
+				s[a]["rec"] = c[4]
+			placed.append(a)
+	return placed
 
 
 # ================= Kayıt =================
@@ -582,7 +660,7 @@ func to_dict() -> Dictionary:
 		var b: Dictionary = s[a]
 		arr.append([a.x, a.y, b["t"], b["r"], b["rec"], b["it"], b["in"], b["out"]])
 	return {"v": Data.SAVE_VERSION, "s": arr, "gi": goal_index, "gp": goal_progress, "inv": inventory,
-		"un": unlocked.keys(), "rs": research, "dl": delivered, "rt": rates,
+		"tech": tech.keys(), "dl": delivered, "rt": rates, "co": coins, "ct": coins_total, "tp": templates,
 		"at": Time.get_unix_time_from_system()}
 
 
@@ -596,10 +674,12 @@ func from_dict(d: Dictionary) -> bool:
 		goal_progress[k] = int(d["gp"][k])
 	for k in d.get("inv", {}):
 		inventory[k] = int(d["inv"][k])
-	for k in d.get("un", []):
-		unlocked[k] = true
-	for k in d.get("rs", {}):
-		research[k] = int(d["rs"][k])
+	for k in d.get("tech", []):
+		if Data.TECH.has(k) and not tech.has(k):
+			_apply_tech(k)
+	coins = int(d.get("co", Data.START_COINS))
+	coins_total = int(d.get("ct", 0))
+	templates = d.get("tp", [])
 	for k in d.get("rt", {}):
 		rates[k] = float(d["rt"][k])
 	delivered = int(d.get("dl", 0))

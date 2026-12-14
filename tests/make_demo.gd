@@ -4,10 +4,11 @@ extends SceneTree
 func _init() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]
 	var sim := Sim.new()
-	for k in Data.BUILDINGS:
-		sim.unlocked[k] = true
-	for k in Data.RECIPES:
-		sim.unlocked["r:" + k] = true
+	for id in ["furnace", "copper", "workshop", "glass", "wire", "splitter", "tunnel", "assembler", "lens", "belt1", "drill1"]:
+		sim._apply_tech(id)
+	sim.coins = 5000
+	sim.unlocked["factory"] = true
+	sim.unlocked["r:robot"] = true
 	for k in Data.ITEMS:
 		sim.inventory[k] = 500
 	sim.goal_index = 3

@@ -72,8 +72,8 @@ func _init() -> void:
 				bd = d
 				ore = p
 	print("demir ", ore)
-	var inv0: int = sim.inventory["iron"]
-	check(sim.place("furnace", ore + Vector2i(0, 4), 0) == "Henüz kilitli", "fırın kilitli")
+	var coins0: int = sim.coins
+	check(sim.place("furnace", ore + Vector2i(0, 4), 0).begins_with("Kilitli"), "fırın kilitli")
 	# matkaptan merkeze: önce x, sonra y
 	var path := []
 	var p := ore
@@ -83,14 +83,23 @@ func _init() -> void:
 		path.append([p, Sim.DIRS.find(d)])
 		p += d
 	check(sim.place("drill", ore, path[0][1]) == "", "matkap kuruldu")
-	check(sim.inventory["iron"] == inv0 - 2, "matkap 2 demir külçe tuttu")
+	check(sim.coins == coins0 - 10, "matkap 10 Çark tuttu")
 	for i in range(1, path.size()):
 		var q: Vector2i = path[i][0]
 		if sim.anchor_at(q) == null:
 			sim.place("belt", q, path[i][1])
 	run(sim, 40.0)
 	check(done.has(0), "sipariş 1 (teslim %d)" % sim.delivered)
-	check(sim.inventory["iron"] >= 20, "ödül geldi")
+	check(sim.coins > coins0 + 60, "teslim + ödül Çark getirdi (%d)" % sim.coins)
+	# teknoloji ağacı
+	check(sim.tech_state("furnace") == "open", "fırın düğümü açılabilir")
+	check(sim.tech_state("workshop") == "locked", "atölye kilitli (ebeveyn yok)")
+	var ore_before: int = sim.inventory["ore_iron"]
+	check(sim.unlock_tech("furnace"), "fırın açıldı")
+	check(sim.inventory["ore_iron"] == ore_before - 10, "ağaç bedeli ürün olarak düştü")
+	check(sim.unlocked.get("furnace", false) and sim.unlocked.get("r:iron", false), "fırın + demir tarifi açık")
+	check(not sim.unlock_tech("furnace"), "ikinci kez açılmaz")
+	sim.coins = 5000
 
 	# --- Bant kıvrımı ---
 	var a := free_area(sim, 3, 3, Data.HUB + Vector2i(-6, -6))
@@ -112,9 +121,9 @@ func _init() -> void:
 	check(sim.s[fa]["out"].size() >= 1, "fırın külçe üretti")
 	var out := sim.out_cells(fa, sim.s[fa])
 	check(out.has(fa + Vector2i(2, 0)) and out.has(fa + Vector2i(2, 1)), "çıkış kareleri sağda")
-	var iron_before: int = sim.inventory["iron"]
+	var c_before: int = sim.coins
 	sim.remove_at(fa + Vector2i(1, 1))
-	check(sim.inventory["iron"] == iron_before + 6, "kaldırınca bedel iade")
+	check(sim.coins == c_before + 30, "kaldırınca Çark iade")
 	check(sim.anchor_at(fa) == null, "kareler boşaldı")
 
 	# --- Ayırıcı ---
@@ -152,9 +161,36 @@ func _init() -> void:
 
 	# --- Maliyet yetmezse ---
 	sim.unlocked["factory"] = true
-	sim.inventory.erase("steel")
+	var keep: int = sim.coins
+	sim.coins = 100
 	var fa2 := free_area(sim, 2, 2, Data.HUB + Vector2i(8, -8))
-	check(sim.place("factory", fa2, 0).begins_with("Yetersiz"), "bedel yoksa kurulmaz")
+	check(sim.place("factory", fa2, 0).begins_with("Yetersiz"), "Çark yoksa kurulmaz")
+	sim.coins = keep
+
+	# --- Şablon ---
+	var ta2 := free_area(sim, 4, 3, Data.HUB + Vector2i(-12, 10))
+	sim.unlocked["workshop"] = true
+	sim.place("workshop", ta2, 0)
+	sim.set_recipe(ta2, "gear")
+	sim.unlocked["r:gear"] = true
+	sim.set_recipe(ta2, "gear")
+	sim.place("belt", ta2 + Vector2i(2, 0), 0)
+	sim.place("belt", ta2 + Vector2i(3, 0), 1)
+	var tp := sim.capture(Rect2i(ta2, Vector2i(4, 2)))
+	check(tp["cells"].size() == 3 and tp["cost"] == 62, "şablon 3 bina, 62 Çark (%d, %d)" % [tp["cells"].size(), tp["cost"]])
+	var rt := Sim.rotate_template(tp)
+	check(rt["w"] == 2 and rt["h"] == 4, "döndürülmüş boyut 2x4")
+	var ws_cell: Array = []
+	for cc in rt["cells"]:
+		if cc[2] == "workshop":
+			ws_cell = cc
+	check(ws_cell[0] == 0 and ws_cell[1] == 0 and ws_cell[3] == 1, "döndürülmüş atölye yeri/yönü %s" % [ws_cell])
+	var dst := free_area(sim, 4, 2, Data.HUB + Vector2i(10, 10))
+	var c0: int = sim.coins
+	var placed := sim.place_template(tp, dst)
+	check(placed.size() == 3, "şablon kuruldu")
+	check(sim.coins == c0 - 62, "şablon bedeli ödendi")
+	check(sim.s[dst]["rec"] == "gear", "tarif şablonla geldi")
 
 	# --- Sis ---
 	var far := Data.HUB + Vector2i(30, 0)
@@ -177,7 +213,9 @@ func _init() -> void:
 	check(sim2.from_dict(JSON.parse_string(txt)), "kayıt yüklendi")
 	check(sim2.s.size() == sim.s.size() and sim2.occ.size() == sim.occ.size(), "kayıt: %d bina" % sim2.s.size())
 	check(sim2.goal_index == sim.goal_index, "kayıt: sipariş")
-	check(not sim2.from_dict({"v": 1}), "eski sürüm kaydı reddedilir")
+	check(not sim2.from_dict({"v": 2}), "eski sürüm kaydı reddedilir")
+	check(sim2.coins == sim.coins and sim2.tech.size() == sim.tech.size(), "kayıt: Çark ve ağaç")
+	check(sim2.templates.size() == sim.templates.size(), "kayıt: şablonlar")
 
 	for k in Data.RECIPES:
 		check(Data.ITEMS.has(k) and Data.BUILDINGS.has(Data.RECIPES[k]["m"]), "tarif geçerli: " + k)
@@ -186,13 +224,18 @@ func _init() -> void:
 				check(false, "tanımsız girdi " + i)
 		if Data.RECIPES[k]["m"] == "assembler":
 			check(Data.RECIPES[k]["in"].size() <= 2, "montaj en çok 2 girdi: " + k)
-	var unlocked_r := {}
-	for gg in Data.GOALS:
-		for k in gg["need"]:
-			if k in Data.RESOURCES:
-				continue
-			check(unlocked_r.has("r:" + k), "sipariş ürünü önceden açık: " + k)
-		for u in gg["unlock"]:
-			unlocked_r[u] = true
+	# ağaç: her düğümün ebeveyni var, siparişler sırayla açılabilir tariflere dayanıyor
+	for id in Data.TECH:
+		for par in Data.TECH[id]["parents"]:
+			check(Data.TECH.has(par), "ebeveyn var: " + par)
+		for i in Data.TECH[id]["cost"]:
+			check(Data.ITEMS.has(i), "ağaç bedeli ürün: " + i)
+	var made := {}
+	for id in Data.TECH:
+		for gv in Data.TECH[id]["give"]:
+			if gv.begins_with("r:"):
+				made[gv.substr(2)] = true
+	for k in Data.RECIPES:
+		check(made.has(k), "tarifi açan düğüm var: " + k)
 	print("SONUÇ: ", "BAŞARILI" if fails == 0 else "%d HATA" % fails)
 	quit(fails)
