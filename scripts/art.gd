@@ -288,7 +288,7 @@ static func draw_building(ci: CanvasItem, c: Vector2, t: String, r: int, T: floa
 
 
 static func _machine(ci: CanvasItem, c: Vector2, t: String, r: int, T: float, h: float, w: float, time: float, o: Dictionary) -> void:
-	var col := Color(Data.BUILDINGS[t]["color"])
+	var col := Color(Data.BUILDINGS.get(t, {"color": "8a8478"})["color"])
 	var active: bool = o.get("active", false)
 	var d: Vector2 = DIRS[r]
 	var hh := h * 0.9

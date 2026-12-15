@@ -11,7 +11,7 @@ config/icon="res://icons/icon1024.png"
 
 [boot_splash]
 
-bg_color=Color(0.078, 0.059, 0.169, 1)
+bg_color=Color(0.133, 0.141, 0.153, 1)
 image="res://icons/icon512.png"
 fullsize=false
 use_filter=true
@@ -35,5 +35,5 @@ pointing/emulate_mouse_from_touch=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.078, 0.059, 0.169, 1)
+environment/defaults/default_clear_color=Color(0.133, 0.141, 0.153, 1)
 anti_aliasing/quality/msaa_2d=0

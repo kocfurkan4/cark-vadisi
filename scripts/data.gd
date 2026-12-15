@@ -2,10 +2,10 @@ class_name Data
 ## Oyunun sabit verileri: ürünler, binalar, tarifler, teknoloji ağacı, siparişler.
 
 const TILE := 48
-const MAP_W := 80
-const MAP_H := 80
-const HUB := Vector2i(40, 40) # Çark Kulesi 3x3, ortası burası
-const SAVE_VERSION := 3
+const MAP_W := 192
+const MAP_H := 192
+const HUB := Vector2i(96, 96) # Çark Kulesi 3x3, ortası burası
+const SAVE_VERSION := 4
 const START_COINS := 150
 
 # v: Merkeze teslimde verdiği Çark (para)
@@ -14,6 +14,14 @@ const ITEMS := {
 	"ore_copper": {"name": "Bakır Cevheri", "color": "ff8a3d", "shape": "rock", "v": 1},
 	"coal": {"name": "Kömür", "color": "4a4458", "shape": "rock", "v": 1},
 	"sand": {"name": "Kum", "color": "ffe08a", "shape": "rock", "v": 1},
+	"limestone": {"name": "Kireçtaşı", "color": "d3cbb6", "shape": "rock", "v": 1},
+	"ore_tin": {"name": "Kalay Cevheri", "color": "5a4d45", "shape": "rock", "v": 2},
+	"quartz": {"name": "Kuvars", "color": "e4e6ea", "shape": "diamond", "v": 2},
+	"bauxite": {"name": "Boksit", "color": "a0573a", "shape": "rock", "v": 3},
+	"oil": {"name": "Petrol", "color": "1d1d20", "shape": "circle", "v": 3},
+	"sulfur": {"name": "Kükürt", "color": "c9b33a", "shape": "rock", "v": 3},
+	"ore_gold": {"name": "Altın Cevheri", "color": "d4a73a", "shape": "rock", "v": 5},
+	"lithium": {"name": "Lityum Cevheri", "color": "cdb8b4", "shape": "diamond", "v": 5},
 	"iron": {"name": "Demir Külçe", "color": "dfe8ff", "shape": "bar", "v": 2},
 	"copper": {"name": "Bakır Külçe", "color": "ff9f5a", "shape": "bar", "v": 2},
 	"glass": {"name": "Cam", "color": "8ff4ff", "shape": "diamond", "v": 3},
@@ -31,7 +39,30 @@ const ITEMS := {
 	"drone": {"name": "Drone", "color": "ffd23f", "shape": "drone", "v": 320},
 }
 
-const RESOURCES := ["ore_iron", "ore_copper", "coal", "sand"]
+const RESOURCES := ["ore_iron", "ore_copper", "coal", "sand", "limestone", "ore_tin", "quartz", "bauxite",
+	"oil", "sulfur", "ore_gold", "lithium"]
+
+## Maden yerleşim kuralları: ilk damarın kuleye uzaklığı [en az, en çok], hangi Keşif seviyesinde
+## görünür olduğu ve haritaya serpiştirilecek ek damar sayısı.
+const ORE_RULES := {
+	"ore_iron": {"first": [8.0, 10.0], "lv": 0, "extra": 5},
+	"ore_copper": {"first": [16.0, 18.0], "lv": 0, "extra": 5},
+	"coal": {"first": [27.0, 31.0], "lv": 1, "extra": 4},
+	"sand": {"first": [27.0, 31.0], "lv": 1, "extra": 3},
+	"limestone": {"first": [27.0, 31.0], "lv": 1, "extra": 3},
+	"ore_tin": {"first": [40.0, 44.0], "lv": 2, "extra": 3},
+	"quartz": {"first": [40.0, 44.0], "lv": 2, "extra": 3},
+	"bauxite": {"first": [55.0, 61.0], "lv": 3, "extra": 3},
+	"oil": {"first": [55.0, 61.0], "lv": 3, "extra": 3},
+	"sulfur": {"first": [55.0, 61.0], "lv": 3, "extra": 3},
+	"ore_gold": {"first": [70.0, 82.0], "lv": 4, "extra": 3},
+	"lithium": {"first": [70.0, 82.0], "lv": 4, "extra": 3},
+}
+const SAME_GAP := 22.0 # aynı tür iki damarın kenarları arası en az
+const DIFF_GAP := 10.0 # farklı türler arası en az
+const RICH_DIST := 40.0 # bundan uzak damarlar zengin
+const RICH_MULT := 1.5 # zengin karede matkap hızı
+const REVEAL := [22.0, 34.0, 46.0, 64.0, 96.0]
 
 # size: kare boyu. cost: Çark (para), kaldırınca geri verilir. h: 3B yükseklik (kare oranı)
 const BUILDINGS := {
@@ -51,9 +82,42 @@ const BUILDINGS := {
 		"desc": "İki malzemeyi birleştirir."},
 	"factory": {"name": "Fabrika", "size": 2, "cost": 400, "color": "ffcc33", "h": 0.8,
 		"desc": "Üç-dört malzemeli ileri ürünler."},
+	"relay": {"name": "Aktarma Kulesi", "size": 2, "cost": 0, "color": "d4a73a", "h": 1.0,
+		"desc": "Ek merkez: teslim edilen ürün ana kuleye sayılır, çevresindeki sisi açar."},
 }
 
-const SHOP_ORDER := ["belt", "drill", "splitter", "tunnel", "furnace", "workshop", "assembler", "factory"]
+# Süs yapıları: akışa katılmaz, seviyeyle açılır (bedel kaldırınca iade)
+const DECOS := {
+	"bench": {"name": "Bank", "size": 1, "cost": 150, "lv": 5, "h": 0.3, "desc": "Ahşap oturak."},
+	"lamp": {"name": "Sokak Lambası", "size": 1, "cost": 250, "lv": 8, "h": 1.0, "desc": "Sıcak ışıklı demir direk."},
+	"garden": {"name": "Bahçe", "size": 1, "cost": 400, "lv": 12, "h": 0.4, "desc": "Taş saksıda çalı ve çiçek."},
+	"flag": {"name": "Bayrak", "size": 1, "cost": 800, "lv": 15, "h": 1.2, "desc": "Pirinç renkli Çark Vadisi bayrağı."},
+	"statue": {"name": "Heykel", "size": 1, "cost": 3000, "lv": 20, "h": 1.2, "desc": "Taş kaide üstünde çark tutan işçi."},
+	"fountain": {"name": "Çeşme", "size": 2, "cost": 8000, "lv": 30, "h": 0.6, "desc": "Taş havuzlu fıskiye."},
+}
+const DECO_ORDER := ["bench", "lamp", "garden", "flag", "statue", "fountain"]
+
+# Kaplamalar: binalara ve bantlara renk; bir kez alınır, istenince değiştirilir
+const SKINS := {
+	"none": {"name": "Doğal", "tint": "ffffff", "cost": 0, "lv": 1},
+	"rust": {"name": "Paslı", "tint": "dcae96", "cost": 5000, "lv": 10},
+	"paint": {"name": "Boyalı", "tint": "b3c4b8", "cost": 8000, "lv": 15},
+	"copper": {"name": "Bakır", "tint": "eebc94", "cost": 20000, "lv": 25},
+	"carbon": {"name": "Karbon", "tint": "77797c", "cost": 50000, "lv": 40},
+}
+const SKIN_ORDER := ["none", "rust", "paint", "copper", "carbon"]
+
+# Arazi düzenleme: 12. seviyede açılır
+const LAND_LV := 12
+const LAND_COST := {"tree": 20, "rock": 30, "water": 150, "hill": 250}
+const LAND_NAME := {"tree": "Ağaç kes", "rock": "Kaya kır", "water": "Gölü kurut", "hill": "Tepeyi düzle"}
+
+# Aktarma Kulesi: oyuncu seviyesiyle açılan hak, her biri için Çark ve malzeme
+const RELAY_LV := [10, 25, 45, 70]
+const RELAY_COST := [[5000, {"gear": 60}], [40000, {"motor": 40}], [150000, {"chip": 40}], [400000, {"robot": 20}]]
+const RELAY_R := 22.0 # keşif yarıçapı (kademe başına +4)
+
+const SHOP_ORDER := ["belt", "drill", "splitter", "tunnel", "furnace", "workshop", "assembler", "factory", "relay"]
 
 # Tarif anahtarı = çıktı ürünü
 const RECIPES := {
@@ -150,11 +214,26 @@ static func item_value(id: String) -> int:
 
 
 static func size_of(t: String) -> int:
+	if DECOS.has(t):
+		return DECOS[t]["size"]
 	return BUILDINGS[t]["size"] if BUILDINGS.has(t) else 1
 
 
 static func height_of(t: String) -> float:
+	if DECOS.has(t):
+		return DECOS[t]["h"]
 	return BUILDINGS[t]["h"] if BUILDINGS.has(t) else 0.3
+
+
+static func is_buildable(t: String) -> bool:
+	return BUILDINGS.has(t) or DECOS.has(t)
+
+
+## Bina ya da süs bilgisi (ad, bedel, açıklama)
+static func info(t: String) -> Dictionary:
+	if DECOS.has(t):
+		return DECOS[t]
+	return BUILDINGS.get(t, {"name": t, "cost": 0, "desc": ""})
 
 
 static func goal(idx: int) -> Dictionary:
@@ -166,7 +245,7 @@ static func goal(idx: int) -> Dictionary:
 
 
 static func reveal_radius(lv: int) -> float:
-	return 13.5 + 6.0 * lv
+	return REVEAL[clampi(lv, 0, REVEAL.size() - 1)]
 
 
 static func offline_eff(lv: int) -> float:

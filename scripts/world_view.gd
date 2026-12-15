@@ -80,6 +80,8 @@ func build_ground() -> void:
 						col = deep.lerp(water, clampf(0.4 + n, 0.0, 1.0))
 				2:
 					col = dirt.lerp(dirt.darkened(0.12), clampf(0.5 + n, 0.0, 1.0))
+				3:
+					col = Color("8a8378").lerp(Color("a39c90"), clampf(0.5 + n * 1.5, 0.0, 1.0))
 				_:
 					col = grass.lerp(grass2, clampf(0.5 + n * 1.2, 0.0, 1.0))
 			img.set_pixel(px, py, col)

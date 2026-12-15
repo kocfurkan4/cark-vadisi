@@ -9,7 +9,7 @@ var parts := []
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var cols := [Color("ff5e9c"), Color("ffcc33"), Color("7dff8a"), Color("4de1ff"), Color("b15eff"), Color("fff3d6")]
+	var cols := [Color("d4a73a"), Color("f2f0eb"), Color("b46d3c"), Color("8a9096"), Color("76a062"), Color("e2c98a")]
 	for i in 90:
 		parts.append({"x": randf(), "y": -randf() * 0.4, "vx": randf_range(-0.08, 0.08), "vy": randf_range(0.25, 0.5),
 			"r": randf() * TAU, "vr": randf_range(-8, 8), "c": cols[i % cols.size()], "s": randf_range(8, 16)})

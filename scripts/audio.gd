@@ -1,96 +1,106 @@
 class_name Sfx
 extends Node
-## Kodla üretilen sesler ve sakin bir müzik döngüsü (ses dosyası gerekmez).
+## Gerçek ses kayıtları: müzik (Kevin MacLeod "Dreamer"), arayüz sesleri (Kenney, CC0),
+## fabrika ortam sesi (OpenGameArt, CC0). Kodla ses üretilmez; dosya yoksa sessiz kalır.
 
-const RATE := 22050
+const DIR := "res://assets/audio/"
+const MUSIC := "dreamer.ogg"
+const AMBIENT := "factory.ogg"
+# oyun içi ad -> dosya (assets/audio/sfx/)
+const SOUNDS := {
+	"click": "click.ogg", "place": "place.ogg", "delete": "delete.ogg", "error": "error.ogg",
+	"coin": "coin.ogg", "fanfare": "fanfare.ogg", "rotate": "rotate.ogg",
+}
 
 var music: AudioStreamPlayer
+var ambient: AudioStreamPlayer
 var players := []
 var sounds := {}
-var music_vol := 0.6
+var music_vol := 0.5
 var sfx_vol := 0.8
+var amb_vol := 0.25
+var muted := false
+var _next := 0
 
 
 func _ready() -> void:
-	sounds["place"] = _make(0.09, func(t): return sin(TAU * lerpf(420.0, 260.0, t / 0.09) * t) * exp(-t * 40.0))
-	sounds["delete"] = _make(0.14, func(t): return sin(TAU * lerpf(500.0, 160.0, t / 0.14) * t) * exp(-t * 18.0) * 0.8)
-	sounds["click"] = _make(0.04, func(t): return sin(TAU * 1100.0 * t) * exp(-t * 90.0) * 0.6)
-	sounds["coin"] = _make(0.25, func(t): return (sin(TAU * 1318.5 * t) if t < 0.07 else sin(TAU * 1760.0 * t)) * exp(-t * 14.0) * 0.6)
-	sounds["fanfare"] = _make(0.9, _fanfare)
+	for k in SOUNDS:
+		var s = _load(DIR + "sfx/" + SOUNDS[k])
+		if s:
+			sounds[k] = s
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
 	music = AudioStreamPlayer.new()
 	add_child(music)
-	call_deferred("_start_music")
+	ambient = AudioStreamPlayer.new()
+	add_child(ambient)
+	call_deferred("_start")
 
 
-func _fanfare(t: float) -> float:
-	var notes := [523.25, 659.25, 783.99, 1046.5]
-	var i := mini(int(t / 0.13), 3)
-	var lt := t - i * 0.13
-	return (sin(TAU * notes[i] * t) + 0.4 * sin(TAU * notes[i] * 2.0 * t)) * exp(-lt * (6.0 if i == 3 else 12.0)) * 0.45
+func _load(path: String):
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path)
 
 
-func _make(dur: float, f: Callable) -> AudioStreamWAV:
-	var n := int(dur * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var v := clampf(f.call(float(i) / RATE), -1.0, 1.0)
-		data.encode_s16(i * 2, int(v * 30000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.data = data
-	return w
+func _start() -> void:
+	var m = _load(DIR + MUSIC)
+	if m:
+		if "loop" in m:
+			m.loop = true
+		music.stream = m
+	var a = _load(DIR + AMBIENT)
+	if a:
+		if "loop" in a:
+			a.loop = true
+		ambient.stream = a
+	_apply()
 
 
-## Pentatonik, yumuşak bir arpej + bas: 9.6 sn döngü
-func _start_music() -> void:
-	var beat := 0.3
-	var steps := 32
-	var n := int(beat * steps * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var scale := [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25]
-	var pattern := [0, 2, 4, 5, 4, 2, 3, 1, 0, 2, 4, 6, 5, 4, 2, 3, 1, 3, 5, 7, 6, 5, 3, 2, 0, 4, 5, 4, 2, 1, 2, 0]
-	var bass := [130.81, 130.81, 110.0, 110.0, 146.83, 146.83, 98.0, 98.0]
-	for i in n:
-		var t := float(i) / RATE
-		var k := int(t / beat) % steps
-		var lt := fmod(t, beat)
-		var f: float = scale[pattern[k]]
-		var v := sin(TAU * f * t) * exp(-lt * 7.0) * 0.22
-		v += sin(TAU * f * 2.0 * t) * exp(-lt * 12.0) * 0.05
-		var bf: float = bass[(k / 4) % 8]
-		v += sin(TAU * bf * t) * 0.1 * (0.6 + 0.4 * sin(TAU * t / (beat * 4)))
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 26000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.data = data
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	w.loop_end = n
-	music.stream = w
-	set_music_vol(music_vol)
-	music.play()
+static func _db(v: float) -> float:
+	return linear_to_db(maxf(v, 0.0001))
+
+
+## Ses düzeylerini uygular; kısılan parça durur (pil için)
+func _apply() -> void:
+	for pair in [[music, music_vol], [ambient, amb_vol]]:
+		var pl: AudioStreamPlayer = pair[0]
+		var vol: float = 0.0 if muted else pair[1]
+		pl.volume_db = _db(vol)
+		if pl.stream == null:
+			continue
+		if vol > 0.001 and not pl.playing:
+			pl.play()
+		elif vol <= 0.001 and pl.playing:
+			pl.stop()
 
 
 func play(name: String) -> void:
-	if sfx_vol <= 0.01 or not sounds.has(name):
+	if muted or sfx_vol <= 0.001 or not sounds.has(name):
 		return
-	for p in players:
-		if not p.playing:
-			p.stream = sounds[name]
-			p.volume_db = linear_to_db(sfx_vol)
-			p.play()
-			return
+	var p: AudioStreamPlayer = players[_next]
+	_next = (_next + 1) % players.size()
+	p.stream = sounds[name]
+	p.volume_db = _db(sfx_vol)
+	p.pitch_scale = randf_range(0.96, 1.04) if name in ["click", "place"] else 1.0
+	p.play()
+
+
+func set_levels(m: float, s: float, a: float, mute: bool) -> void:
+	music_vol = m
+	sfx_vol = s
+	amb_vol = a
+	muted = mute
+	if music:
+		_apply()
 
 
 func set_music_vol(v: float) -> void:
 	music_vol = v
-	if music:
-		music.volume_db = linear_to_db(maxf(v, 0.0001)) - 6.0
-		music.stream_paused = v <= 0.01
+	_apply()
+
+
+func has_audio() -> bool:
+	return not sounds.is_empty() or (music != null and music.stream != null)

@@ -16,5 +16,5 @@ func _draw() -> void:
 	for c in tp["cells"]:
 		var n := Data.size_of(c[2])
 		var r := Rect2(o + Vector2(c[0], c[1]) * s + Vector2(1, 1), Vector2(n, n) * s - Vector2(2, 2))
-		draw_rect(r, Color(Data.BUILDINGS[c[2]]["color"]))
+		draw_rect(r, Color(Data.BUILDINGS.get(c[2], {"color": "8a8478"})["color"]))
 	draw_rect(Rect2(o, Vector2(w, h) * s), Art.INK, false, 2.0)

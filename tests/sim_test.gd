@@ -50,7 +50,8 @@ func _init() -> void:
 		for p in sim.resources:
 			if sim.resources[p] == r:
 				best = minf(best, Vector2(p - Data.HUB).length())
-		check(best < Data.reveal_radius(0) - 1.0, "%s sisin içinde değil (%.1f)" % [r, best])
+		var lv: int = Data.ORE_RULES[r]["lv"]
+		check(best < Data.reveal_radius(lv) - 1.0, "%s Keşif %d ile görünür (%.1f)" % [r, lv, best])
 	# merkezle kaynak arası yol suya kesilmemeli: hub çevresi r<=10 kuru
 	var wet := 0
 	for p in sim.resources:
@@ -216,6 +217,53 @@ func _init() -> void:
 	check(not sim2.from_dict({"v": 2}), "eski sürüm kaydı reddedilir")
 	check(sim2.coins == sim.coins and sim2.tech.size() == sim.tech.size(), "kayıt: Çark ve ağaç")
 	check(sim2.templates.size() == sim.templates.size(), "kayıt: şablonlar")
+
+	# kademeler
+	var t3 := Sim.new()
+	t3.gen_map()
+	var tore: Vector2i = Vector2i(-1, -1)
+	for kp in t3.resources:
+		if t3.resources[kp] == "ore_iron":
+			tore = kp
+			break
+	t3.coins = 100000
+	check(t3.place("drill", tore, 0) == "", "kademe: matkap kuruldu")
+	check(t3.tier_of(tore) == 1, "kademe 1 ile başlar")
+	check(not Sim.tierable("belt") and Sim.tierable("drill") and Sim.tierable("furnace"), "kademe: hangi binalar")
+	var cbefore := t3.coins
+	check(t3.tier_up(tore) and t3.tier_of(tore) == 2, "kademe 2'ye çıktı")
+	check(t3.coins == cbefore - t3.tier_cost("drill", 2), "kademe bedeli düştü")
+	check(t3.tier_up(tore) and t3.tier_of(tore) == 3, "kademe 3'e çıktı")
+	check(t3.tier_lock(4) != "", "kademe 4 seviyeyle kilitli")
+	check(not t3.tier_up(tore), "kilitli kademeye çıkılamaz")
+	# hız: kademe 3 matkap 30 sn'de ~2 kat ürün çıkarır (çıkış boşaltılarak)
+	var made1 := 0
+	t3.s[tore]["k"] = 1
+	for i in 900:
+		t3.step(1.0 / 30.0)
+		if not t3.s[tore]["out"].is_empty():
+			t3.s[tore]["out"].clear()
+			made1 += 1
+	t3.s[tore]["k"] = 3
+	var made3 := 0
+	for i in 900:
+		t3.step(1.0 / 30.0)
+		if not t3.s[tore]["out"].is_empty():
+			t3.s[tore]["out"].clear()
+			made3 += 1
+	check(made3 >= made1 * 1.8, "kademe 3 iki kat hızlı (%d → %d)" % [made1, made3])
+	var t4 := Sim.new()
+	t4.gen_map()
+	t4.from_dict(JSON.parse_string(JSON.stringify(t3.to_dict())))
+	check(t4.tier_of(tore) == 3, "kayıt: kademe korunur")
+	var crem := t3.coins
+	var info := t3.remove_at(tore)
+	check(info["k"] == 3 and t3.coins == crem + 10 + t3.tier_cost("drill", 2) + t3.tier_cost("drill", 3), "kaldırınca kademe bedeli iade")
+	# toplu
+	t3.place("drill", tore, 0)
+	var plan := t3.bulk_plan("drill", 3)
+	check(plan["n"] == 1 and plan["cost"] == t3.tier_cost("drill", 2) + t3.tier_cost("drill", 3), "toplu plan bedeli")
+	check(t3.bulk_tier_up("drill", 3) == 2 and t3.min_tier("drill") == 3, "toplu yükseltme")
 
 	for k in Data.RECIPES:
 		check(Data.ITEMS.has(k) and Data.BUILDINGS.has(Data.RECIPES[k]["m"]), "tarif geçerli: " + k)

@@ -19,6 +19,6 @@ func _draw() -> void:
 		for par in Data.TECH[id]["parents"]:
 			var b := node_pos(par) + Vector2(NS, NS) * 0.5
 			var done: bool = sim.tech.has(par)
-			var col := Color("ff5e9c") if done else Color("b8ab95")
+			var col := Color("b38b3a") if done else Color("42464b")
 			var mid := Vector2(a.x, b.y + NS * 0.5 + (RH - NS) * 0.5)
-			draw_polyline(PackedVector2Array([b + Vector2(0, NS * 0.5), Vector2(b.x, mid.y), Vector2(a.x, mid.y), a - Vector2(0, NS * 0.5)]), col, 5.0 if done else 3.0)
+			draw_polyline(PackedVector2Array([b + Vector2(0, NS * 0.5), Vector2(b.x, mid.y), Vector2(a.x, mid.y), a - Vector2(0, NS * 0.5)]), col, 4.0 if done else 3.0)
